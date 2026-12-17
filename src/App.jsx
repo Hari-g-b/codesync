@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import Editor from "@monaco-editor/react";
 import "./App.css";
+import { runJS } from "./runJS";
 
 function App() {
   const editorRef = useRef(null);
@@ -10,9 +11,13 @@ function App() {
     editorRef.current = editor;
   }
 
-  function handleRun() {
+    async function handleRun() {
     const code = editorRef.current.getValue();
-    setOutput("Got your code (" + code.length + " characters).\nRunning it comes in the next step.");
+    setOutput("Running...");
+    const result = await runJS(code);
+    let text = result.logs.join("\n");
+    if (result.error) text += "\nError: " + result.error;
+    setOutput(text || "(no output)");
   }
 
   return (
