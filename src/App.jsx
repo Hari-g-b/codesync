@@ -1,4 +1,7 @@
 import { useRef, useState } from "react";
+import * as Y from "yjs";
+import { WebrtcProvider } from "y-webrtc";
+import { MonacoBinding } from "y-monaco";
 import Editor from "@monaco-editor/react";
 import { runJS } from "./runJS";
 import { runPython, warmUpPython } from "./runPython";
@@ -9,21 +12,53 @@ const STARTER = {
   python: 'print("Hello, CodeSync!")',
 };
 
+// The room is the text after # in the link. Create one if missing.
+function getRoomId() {
+  if (!window.location.hash) {
+    window.location.hash = Math.random().toString(36).slice(2, 8);
+  }
+  return window.location.hash.slice(1);
+}
+const ROOM_ID = getRoomId();
+
 function App() {
   const editorRef = useRef(null);
+  const syncRef = useRef(null);
   const [language, setLanguage] = useState("javascript");
   const [output, setOutput] = useState("Output will appear here.");
   const [running, setRunning] = useState(false);
+  const [copied, setCopied] = useState(false);
 
   function handleMount(editor) {
     editorRef.current = editor;
+
+    // If a previous connection exists, close it first
+    if (syncRef.current) syncRef.current.destroy();
+
+    const ydoc = new Y.Doc();
+    const provider = new WebrtcProvider("codesync-" + ROOM_ID, ydoc);
+    const yText = ydoc.getText("code");
+
+    new MonacoBinding(yText, editor.getModel(), new Set([editor]), provider.awareness);
+
+    provider.awareness.setLocalStateField("user", {
+      name: "User " + Math.floor(Math.random() * 100),
+    });
+
+    syncRef.current = provider;
+  }
+
+  function handleCopy() {
+    navigator.clipboard.writeText(window.location.href);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
   }
 
   function handleLanguageChange(e) {
     const lang = e.target.value;
     setLanguage(lang);
     editorRef.current.setValue(STARTER[lang]);
-    if (lang === "python") warmUpPython(); // start loading Python early
+    if (lang === "python") warmUpPython();
   }
 
   async function handleRun() {
@@ -52,6 +87,9 @@ function App() {
       <header className="topbar">
         <h1>CodeSync</h1>
         <div className="controls">
+          <button onClick={handleCopy}>
+            {copied ? "Copied!" : "Copy invite link"}
+          </button>
           <select value={language} onChange={handleLanguageChange}>
             <option value="javascript">JavaScript</option>
             <option value="python">Python</option>
